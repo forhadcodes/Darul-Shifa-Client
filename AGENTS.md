@@ -20,6 +20,7 @@ docs/ · .gitignore · package.json (workspaces) · tsconfig.base.json
 - Root `.git` already exists. Workspaces: `apps/*`, `packages/*`.
 
 ## Hard rules
+- ALL source code in TypeScript (`.ts` / `.tsx`); no `.js` / `.jsx` source files. `dist/` output is generated only.
 - Zero `alert()` / `confirm()` / `prompt()` -> Sonner toasts + ShadCN Dialog everywhere.
 - Zero Lorem Ipsum -> realistic Bangladesh medical data (BMDC reg no., BDT fees, Dhaka clinics).
 - Private routes (`/dashboard/*`, `/profile`) persist auth on reload; zero 404/504/CORS errors.
@@ -60,6 +61,8 @@ mode:        In-Person | Online
 - Verify: `GET /api/health`, seed script, analytics endpoints return real numbers.
 
 ## Deployment (separate targets)
+- Local dev ports: client = 3000 (http://localhost:3000), server = 5000 (http://localhost:5000).
+  Server `.env` CLIENT_URL=http://localhost:3000 so CORS + JWKS fetch work locally.
 - Client: Vercel (`apps/client`) -> CLIENT_URL (https://darul-shifa.vercel.app). Better Auth handler + `/api/auth/jwks` must be publicly reachable.
 - Server: Render (`apps/server`) -> SERVER_URL (Render-generated). Long-running Express, health check `GET /api/health`. CORS allows CLIENT_URL only, credentials: true.
 - Client `.env.local`: `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `NEXT_PUBLIC_IMGBB_KEY`, `NEXT_PUBLIC_API_URL`.
