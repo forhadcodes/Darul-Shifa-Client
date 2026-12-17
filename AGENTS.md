@@ -3,21 +3,22 @@
 ## Identity
 - Rebrand of the CareSync reference implementation. Monorepo, token-efficient.
 - Client: Next.js App Router + TypeScript + Tailwind CSS v4 + ShadCN UI + Framer Motion + Lucide-React + Sonner.
-- Server: Express + TypeScript + MongoDB Atlas + Zod.
+- Server: Express + TypeScript + MongoDB Atlas (native `mongodb` driver) + Zod.
 - Auth: Better Auth on client (MongoDB adapter, Google OAuth, JWT plugin) + `jose` remote JWKS verification on server.
-- Payments: SSLCommerz sandbox. AI: `@google/genai` (Gemini).
+- Payments: Stripe (Checkout Sessions + signed webhooks, test mode). AI: `@google/genai` (Gemini).
 - Deploy: client -> Vercel, server -> Render (separate targets).
 - Live: https://darul-shifa.vercel.app (CONFIRM). Roles: `user`=Patient, `operator`=Doctor/Clinic, `admin`=Admin.
 - Creds: admin@darulshifa.com / Admin@1234; seeded operator + patient (CONFIRM).
 
 ## Layout
 ```
-apps/server/src/{config,models,middleware,controllers,services,routes,validators,utils}
+apps/server/src/{config,db,repositories,middleware,controllers,services,routes,validators,utils,types}
 apps/client/src/{app,components/{ui,layout,doctors,dashboard,chat},lib,hooks,types}
 packages/shared/src/{enums,schemas,types}   <- SINGLE source of truth (import in both apps)
 docs/ · .gitignore · package.json (workspaces) · tsconfig.base.json
 ```
 - Root `.git` already exists. Workspaces: `apps/*`, `packages/*`.
+- `config/db.ts` = `MongoClient` singleton from `DATABASE_URL`; `db/collections.ts` = typed `Collection<T>` handles; `db/indexes.ts` = index creation at startup. All query logic lives in `repositories/` (plain driver, no model/ODM layer). Better Auth MongoDB adapter shares the same client/cluster.
 
 ## Hard rules
 - ALL source code in TypeScript (`.ts` / `.tsx`); no `.js` / `.jsx` source files. `dist/` output is generated only.
@@ -26,6 +27,8 @@ docs/ · .gitignore · package.json (workspaces) · tsconfig.base.json
 - Private routes (`/dashboard/*`, `/profile`) persist auth on reload; zero 404/504/CORS errors.
 - Equal-height cards, loading skeletons, empty states, responsive layout.
 - Secrets only in `.env` / `.env.local` + `.env.example`; CORS allows CLIENT_URL only, credentials: true.
+- Data layer: native `mongodb` driver only (`MongoClient`, `Db`, `Collection<T>`, `ObjectId`). NO Mongoose / ODM / decorator models; all queries in `repositories/`.
+- Payments: Stripe only — Checkout Sessions + signature-verified webhooks. NO SSLCommerz. All fees stored in BDT; convert to Stripe minor units (×100) at Checkout Session creation.
 - ONE step per session; report only: Files created/modified · How to test · `git add ... && git commit -m "..."` + ask "reply done".
 
 ## Enums (define once in packages/shared, import everywhere)
@@ -38,14 +41,16 @@ attendance:  Unmarked | Present | No-Show
 mode:        In-Person | Online
 ```
 
-## Models (Mongoose)
-- Better Auth collections: `user`, `session`, `account`, `verification`.
-- Mongoose `User` model aligns with `user` collection + additionalFields (`role`, `phone`, `bio`, `isVerified`, `isSuspended`, `avatar`, `wishlist`, doctor fields: `department`, `specialtyTags`, `city`, `consultationFee`, `clinicAffiliation`, `registrationNumber`, `licenseDocUrl`, `rating`).
+## Collections & indexes (native `mongodb` driver)
+- Better Auth collections: `user`, `session`, `account`, `verification` (MongoDB adapter).
+- Plain TS domain interfaces in `src/types/` (no ODM models). Typed `Collection<T>` in `db/collections.ts`; reads/writes in `repositories/`. Use `ObjectId` for `_id`/refs; stringify only at the API boundary.
+- `users`: aligns with Better Auth `user` + additionalFields (`role`, `phone`, `bio`, `isVerified`, `isSuspended`, `avatar`, `wishlist`, doctor fields: `department`, `specialtyTags`, `city`, `consultationFee`, `clinicAffiliation`, `registrationNumber`, `licenseDocUrl`, `rating`).
 - Domain collections: `departments`, `clinics`, `slots`, `appointments`, `payments`, `reviews`, `supporttickets`.
-- Compound index on doctor search fields; partial unique index blocks duplicate active bookings on the same slot.
+- Compound index on doctor search fields (`department`, `city`, `consultationFee`, `rating`, `isVerified`); partial unique index on `slots` (`doctorId`+`date`+`startTime` where `status != "booked"`) blocks duplicate active bookings.
 - `Slot`: doctorId, doctorName, clinicAffiliation, date, startTime, endTime, fee, mode, status, holdUntil.
 - `Appointment`: patientId, doctorId, slotId, date, timeSlot, fee, mode, symptoms, status, attendance, prescription, consultationNotes, paymentStatus.
-- `Payment`: tranId, bookingRef, patientId, doctorId, amount, status, paidAt.
+- `Payment`: tranId, bookingRef, patientId, doctorId, amount, currency, status, sessionId, paymentIntentId, paidAt.
+- Create indexes at startup via `db/indexes.ts` (`createIndex`); never rely on lazy index creation.
 
 ## Auth (Better Auth — locked)
 - Client files: `lib/auth.ts`, `lib/auth-client.ts`, `app/api/auth/[...all]/route.ts`.
@@ -56,7 +61,7 @@ mode:        In-Person | Online
 - Test stub: `GET /api/auth-check`.
 
 ## Database (MongoDB Atlas)
-- Single Atlas cluster shared by both deploys: client (Better Auth adapter) and server (Mongoose) use the SAME `DATABASE_URL`.
+- Single Atlas cluster shared by both deploys: client (Better Auth MongoDB adapter) and server (native `mongodb` driver) use the SAME `DATABASE_URL`.
 - Analytics via aggregation pipeline (`$match -> $group -> $project`) for Challenge 1 & admin.
 - Verify: `GET /api/health`, seed script, analytics endpoints return real numbers.
 
@@ -66,7 +71,8 @@ mode:        In-Person | Online
 - Client: Vercel (`apps/client`) -> CLIENT_URL (https://darul-shifa.vercel.app). Better Auth handler + `/api/auth/jwks` must be publicly reachable.
 - Server: Render (`apps/server`) -> SERVER_URL (Render-generated). Long-running Express, health check `GET /api/health`. CORS allows CLIENT_URL only, credentials: true.
 - Client `.env.local`: `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `NEXT_PUBLIC_IMGBB_KEY`, `NEXT_PUBLIC_API_URL`.
-- Server `.env`: `DATABASE_URL`, `CLIENT_URL`, `PORT`, `SSLCOMMERZ_*`, `GEMINI_API_KEY`.
+- Server `.env`: `DATABASE_URL`, `CLIENT_URL`, `PORT`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PUBLISHABLE_KEY`, `GEMINI_API_KEY`.
+- Stripe: `POST /api/payments/webhook` must be publicly reachable and registered in the Stripe Dashboard (test mode). All fees stored in BDT; Checkout `unit_amount` = BDT × 100 (minor units), `currency: "bdt"`. `success_url` -> `CLIENT_URL/payment/success?session_id={CHECKOUT_SESSION_ID}`, `cancel_url` -> `CLIENT_URL/payment/cancel`.
 - Order: Vercel client must be live before Render auth checks work (JWKS fetch). Private-route reload must persist auth with zero 404/504/CORS.
 
 ## API contract ([BAuth]=Better Auth client handler; rest = Express server)
@@ -107,10 +113,11 @@ POST  /api/appointments          user   {slotId,symptoms,mode} -> appointment(Pe
                                         409 if slot held/booked or Confirmed exists (Ch.2)
 GET   /api/appointments/my       user   -> user bookings
 PATCH /api/appointments/:id/cancel user  Pending only; frees slot -> Cancelled
-POST  /api/payments/init         user   {appointmentId} -> {gatewayUrl,tranId};
-                                        Payment(Pending), bookingRef=appointmentId
+POST  /api/payments/init         user {appointmentId} -> {checkoutUrl, sessionId};
+                                 Payment(Pending), bookingRef=appointmentId, Stripe Checkout Session
 GET   /api/payments/my           user   -> payment history
 GET   /api/payments/:tranId/receipt user -> invoice incl. doctor BMDC reg no.
+GET   /api/payments/verify       user ?session_id -> verified payment + receipt (after redirect)
 POST  /api/reviews               user   {doctorId,rating,comment}; completed visits only
 ```
 
@@ -141,14 +148,14 @@ GET   /api/analytics/admin       admin -> {totalRevenue,totalUsers,
                                           activeAppointments,topSpecialties}
 ```
 
-### SSLCommerz callbacks (public, validate via SSLCommerz validation API)
+### Stripe callbacks (public; verify `Stripe-Signature` with `STRIPE_WEBHOOK_SECRET`)
 ```
-POST /api/payments/success/:tranId -> Payment Paid, Appointment Confirmed, Slot booked;
-                                     redirect CLIENT_URL/payment/success?tranId=...
-POST /api/payments/fail/:tranId    -> redirect /payment/fail
-POST /api/payments/cancel/:tranId  -> redirect /payment/cancel
-POST /api/payments/ipn             -> server-to-server validation
+POST /api/payments/webhook       -> checkout.session.completed: Payment Paid, Appointment
+                                    Confirmed, Slot booked;
+                                    payment_intent.payment_failed: Payment Failed;
+                                    checkout.session.expired: Payment Cancelled (hold cleaner frees slot)
 ```
+Checkout redirects straight to client `/payment/success?session_id=...` and `/payment/cancel`; the success page calls `/api/payments/verify`.
 
 ### background
 ```
@@ -165,15 +172,15 @@ services/holdCleaner.ts  setInterval releases expired held slots -> available (R
 Execute ONE step per session. Terse report; user runs the git command, replies "done".
 
 ### Part 1 — Server `apps/server` (Steps 1–12 = 12 commits)
-1. **Monorepo + server base** — root workspaces, tsconfig.base.json, .gitignore, `packages/shared` (enums/zod/types), Express+TS, config/env.ts (Zod), config/db.ts, Helmet, CORS(CLIENT_URL+credentials), Morgan, error handler, GET /api/health, .env.example. [S1]
-2. **Mongoose models & indexes** — User (Better Auth-aligned + additionalFields), Department, Clinic, Slot, Appointment, Payment, Review, SupportTicket; compound search index + partial unique slot index. [S2]
+1. **Monorepo + server base** — root workspaces, tsconfig.base.json, .gitignore, `packages/shared` (enums/zod/types), Express+TS, config/env.ts (Zod), config/db.ts (MongoClient), db/collections.ts + db/indexes.ts, Helmet, CORS(CLIENT_URL+credentials), Morgan, error handler, GET /api/health, .env.example. [S1]
+2. **MongoDB collections & indexes** — plain TS interfaces + typed collections in db/, indexes in db/indexes.ts (compound doctor search + partial unique slot), repositories/; no Mongoose. [S2]
 3. **JWKS auth & role middleware (Challenge 3)** — jose remote JWKS from CLIENT_URL/api/auth/jwks, verifyToken->401, requireRole(...roles)->403, block isSuspended, GET /api/auth-check. [S3]
 4. **Bangladesh seed script** — admin@darulshifa.com/Admin@1234, 1 operator, 1 patient, 6 departments, 5 Dhaka clinics, 12 verified doctors (BMDC reg no., BDT fees), slots, reviews, testimonials. [S4]
 5. **Doctor search & pagination (Challenge 4)** — GET /api/doctors (compound filter/sort/skip-limit -> {data,total,page,pages}), /featured, /:id, /departments, /clinics. [S5]
 6. **Operator slots & overlap guard** — POST/PATCH/DELETE /api/slots (inject doctorId/name/clinic from token, 409 overlap), public GET /api/slots/doctor/:id, holdCleaner. [S6]
 7. **Atomic booking (Challenge 2)** — POST /api/appointments hold slot (10-min holdUntil), 409 on held/booked/Confirmed, GET /my, PATCH /:id/cancel frees slot. [S7]
 8. **Operator queue actions** — PATCH /:id/status (Confirmed->In-Progress->Completed), /attendance (Present|No-Show), /prescription (prescription + consultationNotes). [S8]
-9. **SSLCommerz payments** — /init, /success/:tranId, /fail/:tranId, /cancel/:tranId, /ipn, /my, /:tranId/receipt (BMDC on invoice); Confirmed+booked on success. [S9]
+9. **Stripe payments** — /init (Checkout Session, BDT ×100 -> {checkoutUrl, sessionId}), /webhook (Stripe-Signature verify; Paid + Confirmed + booked on checkout.session.completed; Failed on payment_failed; Cancelled on expired), /verify, /my, /:tranId/receipt (BMDC on invoice). [S9]
 10. **Aggregation analytics (Challenge 1)** — GET /api/analytics/operator ($match->$group->$project, $lookup ratings), /admin (revenue, users, active, top specialties). [S10]
 11. **Admin + profile + wishlist + reviews + support** — /api/admin/* (verify, approve/reject, suspend, roles, dept CRUD, bookings, transactions), PATCH /api/users/profile, /wishlist/:doctorId, POST /reviews (completed only), POST /support->ticketId. [S11]
 12. **AI triage + server README** — POST /api/ai/triage (Gemini, rate limit 429, {reply,department,urgency,disclaimer,doctors[3]}), server README. [S12]
@@ -190,7 +197,7 @@ Execute ONE step per session. Terse report; user runs the git command, replies "
 21. **Doctor profile /doctors/[id]** — credentials, BMDC, reviews, slots by date, booking modal (symptoms -> /api/appointments -> /api/payments/init), 409 toast + slot refresh. [C9]
 22. **Clinics & How It Works** — /clinics (clinics/departments from APIs), /how-it-works (patient/specialist guide, telehealth vs in-person, FAQs). [C10]
 23. **About, Contact, 404** — /about (vision, advisory board, standards), /contact (ticket form -> ticketId toast, hotlines, map iframe), not-found.tsx. [C11]
-24. **Payment callbacks** — /payment/success (receipt, PDF invoice button, dashboard link), /fail, /cancel (status + retry). [C12]
+24. **Payment callbacks** — /payment/success reads session_id -> GET /api/payments/verify -> receipt + PDF invoice button + dashboard link, /fail, /cancel (status + retry). [C12]
 25. **AI Assistant /ai-assistant** — chat UI -> /api/ai/triage, typing indicator, symptom chips, department/urgency badges, doctor cards, disclaimer banner. [C13]
 26. **Profile /profile** — update name/phone/bio, ImgBB avatar; operator credentials + license upload for admin verification. [C14]
 27. **Patient dashboard** — /dashboard/layout.tsx role sidebar + guard, /dashboard/patient: appointments (status badges, cancel, prescription modal, review modal), wishlist, payment history + PDF receipt. [C15]

@@ -7,7 +7,8 @@
   "scripts": {
     "dev:server": "npm run build -w @darul-shifa/shared && npm run dev -w @darul-shifa/server",
     "build:server": "npm run build -w @darul-shifa/shared && npm run build -w @darul-shifa/server",
-    "start:server": "npm run start -w @darul-shifa/server"
+    "start:server": "npm run start -w @darul-shifa/server",
+    "seed": "npm run build -w @darul-shifa/shared && npm run seed -w @darul-shifa/server"
   },
   "engines": { "node": ">=20" }
 }
