@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { APPOINTMENT_STATUSES, ATTENDANCE_VALUES, MODES, PAYMENT_STATUSES, ROLES, SLOT_STATUSES, SORT_OPTIONS } from '../enums.js';
+import { APPOINTMENT_STATUSES, ATTENDANCE_VALUES, MODES, PAYMENT_STATUSES, ROLES, SLOT_STATUSES, SORT_OPTIONS } from '../enums.ts';
 
 export const objectId = z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid ObjectId');
 

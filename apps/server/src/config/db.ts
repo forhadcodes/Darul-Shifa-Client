@@ -1,15 +1,21 @@
 import { MongoClient, type Db } from 'mongodb';
-import { env } from './env.js';
+import { env } from './env.ts';
 
 let client: MongoClient | null = null;
 
 /** Single MongoClient shared by the whole server process. */
 export async function connectDB(): Promise<void> {
   if (client) return;
-  client = new MongoClient(env.DATABASE_URL);
-  await client.connect();
-  await client.db().command({ ping: 1 });
-  console.log('MongoDB connected');
+  const next = new MongoClient(env.DATABASE_URL, { serverSelectionTimeoutMS: 5000 });
+  try {
+    await next.connect();
+    await next.db().command({ ping: 1 });
+    client = next;
+    console.log('MongoDB connected');
+  } catch (err) {
+    await next.close();
+    throw err;
+  }
 }
 
 export async function disconnectDB(): Promise<void> {

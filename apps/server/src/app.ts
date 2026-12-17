@@ -2,10 +2,11 @@ import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
 import morgan from 'morgan';
-import { getDb } from './config/db.js';
-import { env } from './config/env.js';
-import { errorHandler, notFound } from './middleware/error.js';
-import { authCheckRouter } from './routes/authCheck.routes.js';
+import { getDb } from './config/db.ts';
+import { env } from './config/env.ts';
+import { errorHandler, notFound } from './middleware/error.ts';
+import { authCheckRouter } from './routes/authCheck.routes.ts';
+import { doctorsRouter } from './routes/doctors.routes.ts';
 
 export const app = express();
 
@@ -24,6 +25,7 @@ app.get('/api/health', async (_req, res) => {
 });
 
 app.use(authCheckRouter);
+app.use(doctorsRouter);
 
 app.use(notFound);
 app.use(errorHandler);

@@ -3,12 +3,22 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "workspaces": ["apps/*", "packages/*"],
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "scripts": {
     "dev:server": "npm run build -w @darul-shifa/shared && npm run dev -w @darul-shifa/server",
     "build:server": "npm run build -w @darul-shifa/shared && npm run build -w @darul-shifa/server",
     "start:server": "npm run start -w @darul-shifa/server",
     "seed": "npm run build -w @darul-shifa/shared && npm run seed -w @darul-shifa/server"
   },
-  "engines": { "node": ">=20" }
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "mongodb": "^7.10.1"
+  }
 }

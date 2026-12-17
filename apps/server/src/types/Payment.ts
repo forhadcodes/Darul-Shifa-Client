@@ -1,6 +1,6 @@
 import type { ObjectId } from 'mongodb';
 import type { PaymentStatus } from '@darul-shifa/shared';
-import type { Timestamps } from './common.js';
+import type { Timestamps } from './common.ts';
 
 export interface PaymentDoc extends Timestamps {
   _id?: ObjectId;

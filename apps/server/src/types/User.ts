@@ -1,6 +1,6 @@
 import type { ObjectId } from 'mongodb';
 import type { Role } from '@darul-shifa/shared';
-import type { Timestamps } from './common.js';
+import type { Timestamps } from './common.ts';
 
 // Aligns with the Better Auth `user` collection + additionalFields.
 export interface UserDoc extends Timestamps {

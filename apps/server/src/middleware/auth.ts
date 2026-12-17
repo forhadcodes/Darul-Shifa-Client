@@ -1,8 +1,8 @@
 import { type AuthUser, ROLES, type Role } from '@darul-shifa/shared';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
-import { env } from '../config/env.js';
-import { ApiError } from './error.js';
+import { env } from '../config/env.ts';
+import { ApiError } from './error.ts';
 
 declare global {
   namespace Express {

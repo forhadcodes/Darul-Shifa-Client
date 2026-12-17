@@ -1,3 +1,3 @@
-export * from './enums.js';
-export * from './schemas/index.js';
-export * from './types/index.js';
+export * from './enums.ts';
+export * from './schemas/index.ts';
+export * from './types/index.ts';

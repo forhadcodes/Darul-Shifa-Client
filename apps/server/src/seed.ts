@@ -1,9 +1,9 @@
 import type { Mode } from '@darul-shifa/shared';
 import { hashPassword } from 'better-auth/crypto';
 import { ObjectId } from 'mongodb';
-import { connectDB, disconnectDB } from './config/db.js';
-import { collections } from './db/collections.js';
-import type { AppointmentDoc, ReviewDoc, SlotDoc } from './types/index.js';
+import { connectDB, disconnectDB } from './config/db.ts';
+import { collections } from './db/collections.ts';
+import type { AppointmentDoc, ReviewDoc, SlotDoc } from './types/index.ts';
 
 type SeedUser = {
   name: string;

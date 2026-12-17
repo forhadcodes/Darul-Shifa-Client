@@ -1,5 +1,5 @@
 import type { Collection } from 'mongodb';
-import { getDb } from '../config/db.js';
+import { getDb } from '../config/db.ts';
 import type {
   AppointmentDoc,
   ClinicDoc,
@@ -9,7 +9,7 @@ import type {
   SlotDoc,
   SupportTicketDoc,
   UserDoc,
-} from '../types/index.js';
+} from '../types/index.ts';
 
 // Handles are resolved lazily so nothing touches the DB before connectDB().
 export const collections = {

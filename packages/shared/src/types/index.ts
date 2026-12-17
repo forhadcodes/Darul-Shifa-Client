@@ -1,4 +1,4 @@
-import type { AppointmentStatus, Attendance, Mode, PaymentStatus, Role, SlotStatus, SortOption } from '../enums.js';
+import type { AppointmentStatus, Attendance, Mode, PaymentStatus, Role, SlotStatus, SortOption } from '../enums.ts';
 
 export interface Paginated<T> {
   data: T[];

@@ -1,11 +1,16 @@
-import { app } from './app.js';
-import { connectDB, disconnectDB } from './config/db.js';
-import { env } from './config/env.js';
-import { createIndexes } from './db/indexes.js';
+import { app } from './app.ts';
+import { connectDB, disconnectDB } from './config/db.ts';
+import { env } from './config/env.ts';
+import { createIndexes } from './db/indexes.ts';
 
 async function main(): Promise<void> {
-  await connectDB();
-  await createIndexes();
+  // Start listening even if Atlas is unreachable; /api/health reports db: disconnected.
+  try {
+    await connectDB();
+    await createIndexes();
+  } catch (err) {
+    console.warn('MongoDB unavailable — starting without database:', err instanceof Error ? err.message : err);
+  }
 
   const server = app.listen(env.PORT, () => {
     console.log(`Darul Shifa server listening on port ${env.PORT}`);

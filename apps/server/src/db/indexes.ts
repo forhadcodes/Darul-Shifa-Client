@@ -1,4 +1,4 @@
-import { collections } from './collections.js';
+import { collections } from './collections.ts';
 
 /** Create all indexes at startup — never rely on lazy index creation in production. */
 export async function createIndexes(): Promise<void> {

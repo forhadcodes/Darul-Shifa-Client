@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { requireRole, verifyToken } from '../middleware/auth.js';
+import { requireRole, verifyToken } from '../middleware/auth.ts';
 
 export const authCheckRouter = Router();
 
