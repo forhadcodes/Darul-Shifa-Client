@@ -1,9 +1,12 @@
 import { app } from './app.js';
 import { connectDB, disconnectDB } from './config/db.js';
 import { env } from './config/env.js';
+import { createIndexes } from './db/indexes.js';
 
 async function main(): Promise<void> {
   await connectDB();
+  await createIndexes();
+
   const server = app.listen(env.PORT, () => {
     console.log(`Darul Shifa server listening on port ${env.PORT}`);
   });

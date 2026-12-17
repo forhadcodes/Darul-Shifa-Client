@@ -1,12 +1,9 @@
+import type { Mode } from '@darul-shifa/shared';
 import { hashPassword } from 'better-auth/crypto';
-import mongoose from 'mongoose';
+import { ObjectId } from 'mongodb';
 import { connectDB, disconnectDB } from './config/db.js';
-import { Appointment } from './models/Appointment.js';
-import { Clinic } from './models/Clinic.js';
-import { Department } from './models/Department.js';
-import { Review } from './models/Review.js';
-import { Slot } from './models/Slot.js';
-import { User } from './models/User.js';
+import { collections } from './db/collections.js';
+import type { AppointmentDoc, ReviewDoc, SlotDoc } from './types/index.js';
 
 type SeedUser = {
   name: string;
@@ -23,6 +20,14 @@ type SeedUser = {
   registrationNumber?: string;
   licenseDocUrl?: string;
   rating?: number;
+};
+
+type DoctorInfo = {
+  id: ObjectId;
+  name: string;
+  clinicAffiliation: string;
+  consultationFee: number;
+  department: string;
 };
 
 const dateAfter = (days: number): string => {
@@ -108,112 +113,158 @@ const testimonials = [
   'Professional guidance and clear explanation of my symptoms.',
 ];
 
-async function createCredentialUser(seed: SeedUser, index: number) {
-  const user = await User.create({
-    ...seed,
+async function createCredentialUser(seed: SeedUser, index: number, now: Date): Promise<ObjectId> {
+  const _id = new ObjectId();
+
+  await collections.users().insertOne({
+    _id,
+    name: seed.name,
+    email: seed.email,
     emailVerified: true,
     image: avatar(index),
-    isVerified: seed.role === 'operator' ? true : false,
+    role: seed.role,
+    phone: seed.phone,
+    bio: seed.bio,
+    isVerified: seed.role === 'operator',
     isSuspended: false,
+    wishlist: [],
+    department: seed.department,
+    specialtyTags: seed.specialtyTags ?? [],
+    city: seed.city,
+    consultationFee: seed.consultationFee ?? 0,
+    clinicAffiliation: seed.clinicAffiliation,
+    registrationNumber: seed.registrationNumber,
+    licenseDocUrl: seed.licenseDocUrl,
+    rating: seed.rating ?? 5,
+    createdAt: now,
+    updatedAt: now,
   });
 
   // Better Auth `account` collection: credential provider with a valid password hash.
-  await mongoose.connection.collection('account').insertOne({
-    accountId: String(user._id),
+  await collections.accounts().insertOne({
+    accountId: String(_id),
     providerId: 'credential',
-    userId: user._id,
+    userId: _id,
     password: await hashPassword(seed.password),
-    createdAt: new Date(),
-    updatedAt: new Date(),
+    createdAt: now,
+    updatedAt: now,
   });
 
-  return user;
+  return _id;
 }
 
 async function seedDatabase(): Promise<void> {
   await connectDB();
-  const db = mongoose.connection;
+  const now = new Date();
 
   await Promise.all([
-    User.deleteMany({}),
-    Appointment.deleteMany({}),
-    Review.deleteMany({}),
-    Slot.deleteMany({}),
-    Department.deleteMany({}),
-    Clinic.deleteMany({}),
-    db.collection('account').deleteMany({}),
-    db.collection('session').deleteMany({}),
+    collections.users().deleteMany({}),
+    collections.appointments().deleteMany({}),
+    collections.reviews().deleteMany({}),
+    collections.slots().deleteMany({}),
+    collections.departments().deleteMany({}),
+    collections.clinics().deleteMany({}),
+    collections.accounts().deleteMany({}),
+    collections.sessions().deleteMany({}),
   ]);
 
-  const adminUser = await createCredentialUser(admin, 1);
-  const patientUser = await createCredentialUser(patient, 2);
-  const operatorUser = await createCredentialUser(testOperator, 3);
+  await collections.departments().insertMany(
+    departmentSeed.map((d) => ({ ...d, isActive: true, createdAt: now, updatedAt: now })),
+  );
+  await collections.clinics().insertMany(
+    clinics.map((c) => ({ ...c, isPartner: true, createdAt: now, updatedAt: now })),
+  );
 
-  await Department.create(departmentSeed);
-  await Clinic.create(clinics);
+  await createCredentialUser(admin, 1, now);
+  const patientId = await createCredentialUser(patient, 2, now);
+  const operatorId = await createCredentialUser(testOperator, 3, now);
 
-  const doctorUsers: mongoose.Document[] = [operatorUser];
+  const doctorUsers: DoctorInfo[] = [
+    {
+      id: operatorId,
+      name: testOperator.name,
+      clinicAffiliation: testOperator.clinicAffiliation ?? 'Square Hospital',
+      consultationFee: testOperator.consultationFee ?? 0,
+      department: testOperator.department ?? 'Cardiology',
+    },
+  ];
   for (let i = 0; i < doctors.length; i += 1) {
-    doctorUsers.push(await createCredentialUser(doctors[i], i + 4));
+    const doctor = doctors[i];
+    doctorUsers.push({
+      id: await createCredentialUser(doctor, i + 4, now),
+      name: doctor.name,
+      clinicAffiliation: doctor.clinicAffiliation ?? 'Square Hospital',
+      consultationFee: doctor.consultationFee ?? 0,
+      department: doctor.department ?? 'General Medicine',
+    });
   }
 
-  const slots = [];
-  const doctorDocs = doctorUsers.slice(0, 13);
-  for (const doctor of doctorDocs) {
-    const d = doctor as unknown as { name: string; clinicAffiliation: string; consultationFee: number; department: string };
+  const slotDocs: SlotDoc[] = [];
+  for (const doctor of doctorUsers) {
     for (let day = 1; day <= 3; day += 1) {
       for (const [startTime, endTime] of [['09:00', '09:30'], ['11:00', '11:30'], ['16:00', '16:30']]) {
-        slots.push({
-          doctorId: doctor._id,
-          doctorName: d.name,
-          clinicAffiliation: d.clinicAffiliation,
+        slotDocs.push({
+          _id: new ObjectId(),
+          doctorId: doctor.id,
+          doctorName: doctor.name,
+          clinicAffiliation: doctor.clinicAffiliation,
           date: dateAfter(day),
           startTime,
           endTime,
-          fee: d.consultationFee,
-          mode: day === 2 ? 'Online' : 'In-Person',
+          fee: doctor.consultationFee,
+          mode: (day === 2 ? 'Online' : 'In-Person') as Mode,
           status: 'available',
+          createdAt: now,
+          updatedAt: now,
         });
       }
     }
   }
-  const createdSlots = await Slot.create(slots);
+  await collections.slots().insertMany(slotDocs);
 
   let reviewCount = 0;
-  for (let i = 0; i < doctorDocs.length; i += 1) {
-    const doctor = doctorDocs[i];
-    const d = doctor as unknown as { consultationFee: number; name: string };
-    const slot = createdSlots[i * 3];
-    const appointment = await Appointment.create({
-      patientId: patientUser._id,
-      doctorId: doctor._id,
-      slotId: slot._id,
-      date: (slot as unknown as { date: string }).date,
-      timeSlot: `${(slot as unknown as { startTime: string }).startTime} - ${(slot as unknown as { endTime: string }).endTime}`,
-      fee: d.consultationFee,
-      mode: (slot as unknown as { mode: string }).mode,
+  for (let i = 0; i < doctorUsers.length; i += 1) {
+    const doctor = doctorUsers[i];
+    const slot = slotDocs[i * 3];
+    const appointmentId = new ObjectId();
+
+    const appointment: AppointmentDoc = {
+      _id: appointmentId,
+      patientId,
+      doctorId: doctor.id,
+      slotId: slot._id as ObjectId,
+      date: slot.date,
+      timeSlot: `${slot.startTime} - ${slot.endTime}`,
+      fee: doctor.consultationFee,
+      mode: slot.mode,
       symptoms: 'Follow-up consultation',
       status: 'Completed',
       attendance: 'Present',
       paymentStatus: 'Paid',
-    });
-    await Review.create({
-      patientId: patientUser._id,
-      doctorId: doctor._id,
-      appointmentId: appointment._id,
-      rating: (i % 2 === 0 ? 5 : 4),
+      createdAt: now,
+      updatedAt: now,
+    };
+    await collections.appointments().insertOne(appointment);
+
+    const review: ReviewDoc = {
+      patientId,
+      doctorId: doctor.id,
+      appointmentId,
+      rating: i % 2 === 0 ? 5 : 4,
       comment: testimonials[i % testimonials.length],
-    });
+      createdAt: now,
+      updatedAt: now,
+    };
+    await collections.reviews().insertOne(review);
     reviewCount += 1;
   }
 
   console.log('Seed complete:');
-  console.log(`  admins=${adminUser.role} operator=${operatorUser.role} patient=${patientUser.role}`);
-  console.log(`  users=${await User.countDocuments()}`);
+  console.log(`  users=${await collections.users().countDocuments()}`);
   console.log(`  departments=${departmentSeed.length}`);
-  console.log(`  clinics=${await Clinic.countDocuments()}`);
-  console.log(`  doctors=${doctorDocs.length}`);
-  console.log(`  slots=${createdSlots.length}`);
+  console.log(`  clinics=${await collections.clinics().countDocuments()}`);
+  console.log(`  doctors=${doctorUsers.length}`);
+  console.log(`  slots=${slotDocs.length}`);
   console.log(`  appointments/reviews=${reviewCount}`);
   console.log('  credentials: admin@darulshifa.com/Admin@1234, doctor@darulshifa.com/Doctor@1234, patient@darulshifa.com/Patient@1234');
 }
