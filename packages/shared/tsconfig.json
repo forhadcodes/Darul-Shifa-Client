@@ -5,7 +5,8 @@
     "rootDir": "src",
     "declaration": true,
     "allowImportingTsExtensions": true,
-    "rewriteRelativeImportExtensions": true
+    "rewriteRelativeImportExtensions": true,
+    "noEmit": true
   },
   "include": ["src/**/*"]
 }

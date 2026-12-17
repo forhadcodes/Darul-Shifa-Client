@@ -1,0 +1,20 @@
+import { Router } from 'express';
+import { requireRole, verifyToken } from '../middleware/auth.ts';
+import { requireVerifiedOperator } from '../middleware/operator.ts';
+import {
+  createSlotHandler,
+  deleteSlotHandler,
+  listSlotsByDoctorHandler,
+  updateSlotHandler,
+} from '../controllers/slots.controller.ts';
+
+export const slotsRouter = Router();
+
+// Public: available slots grouped by date.
+slotsRouter.get('/api/slots/doctor/:id', listSlotsByDoctorHandler);
+
+// Operator-only slot management.
+slotsRouter.use(verifyToken, requireRole('operator'), requireVerifiedOperator);
+slotsRouter.post('/api/slots', createSlotHandler);
+slotsRouter.patch('/api/slots/:id', updateSlotHandler);
+slotsRouter.delete('/api/slots/:id', deleteSlotHandler);

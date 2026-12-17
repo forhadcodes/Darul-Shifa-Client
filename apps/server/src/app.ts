@@ -7,6 +7,7 @@ import { env } from './config/env.ts';
 import { errorHandler, notFound } from './middleware/error.ts';
 import { authCheckRouter } from './routes/authCheck.routes.ts';
 import { doctorsRouter } from './routes/doctors.routes.ts';
+import { slotsRouter } from './routes/slots.routes.ts';
 
 export const app = express();
 
@@ -15,10 +16,23 @@ app.use(cors({ origin: env.CLIENT_URL, credentials: true }));
 app.use(express.json({ limit: '1mb' }));
 app.use(morgan(env.NODE_ENV === 'production' ? 'combined' : 'dev'));
 
+app.get('/', async (_req, res) => {
+  try {
+    await getDb().command({ ping: 1 });
+    res.json({ message: 'Darul Shifa Doctor Portal is Running Successfully' });
+  } catch {
+    res.json({ message: 'Darul Shifa Doctor Portal is running without a database connection' });
+  }
+});
+
 app.get('/api/health', async (_req, res) => {
   try {
     await getDb().command({ ping: 1 });
-    res.json({ status: 'ok', db: 'connected' });
+    res.json({
+      status: 'ok',
+      db: 'connected',
+      message: 'Darul Shifa Doctor Portal is Running Successfully',
+    });
   } catch {
     res.json({ status: 'ok', db: 'disconnected' });
   }
@@ -26,6 +40,7 @@ app.get('/api/health', async (_req, res) => {
 
 app.use(authCheckRouter);
 app.use(doctorsRouter);
+app.use(slotsRouter);
 
 app.use(notFound);
 app.use(errorHandler);
